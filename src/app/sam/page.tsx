@@ -24,15 +24,15 @@ export default async function SamPage() {
   // shown only as context for what they have already cleared.
   const [waiting, downstream, decisions] = await Promise.all([
     // Who else at this stage has each one open (advisory badge).
-    getStageInbox('lead').then((rows) => withPresence(rows, ['lead'], user.id)),
+    getStageInbox('lead', user.isTraining).then((rows) => withPresence(rows, ['lead'], user.id)),
     getStageQueue([
       statusForStage('supply_chain'),
       statusForStage('admin'),
       statusForStage('cost_control'),
       statusForStage('finance'),
-    ]),
+    ], user.isTraining),
     // This lead's own decisions, for the dashboard's month-by-month view.
-    getStageDecisions('lead', { limit: 1000, actorId: user.id }),
+    getStageDecisions('lead', { limit: 1000, actorId: user.id, training: user.isTraining }),
   ])
 
   const queueValue = waiting.reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0)

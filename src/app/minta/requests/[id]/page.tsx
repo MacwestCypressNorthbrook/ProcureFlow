@@ -46,9 +46,9 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
       `SELECT r.*, u.name AS requester_name, u.email AS requester_email
          FROM public.requests r
          LEFT JOIN public.users u ON u.id = r.created_by
-        WHERE r.id = $1
+        WHERE r.id = $1 AND r.is_training = $2
         LIMIT 1`,
-      [id]
+      [id, user.isTraining]
     )
     if (requestData) {
       // Independent lookups, fired together — one network round trip instead

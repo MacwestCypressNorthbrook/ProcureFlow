@@ -20,7 +20,7 @@ export async function GET() {
   if (guard.error) return guard.error
 
   const projects = isElevated(guard.user.role)
-    ? await getActiveProjects()
+    ? await getActiveProjects(guard.user.isTraining)
     : await getProjectsForUser(guard.user.id)
 
   return NextResponse.json({ data: projects })

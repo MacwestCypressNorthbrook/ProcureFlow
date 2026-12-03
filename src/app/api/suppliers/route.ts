@@ -2,6 +2,7 @@ import { query, queryOne } from '@/lib/db'
 import { requireRole } from '@/lib/auth-guard'
 import { NextResponse } from 'next/server'
 import type { Supplier } from '@/lib/types'
+import { claimSupplierNameForRealUse } from '@/lib/training'
 
 const REQUESTER_ROLES = [
   'engineer',
@@ -30,16 +31,18 @@ export async function GET(request: Request) {
         `SELECT id, name, category, contact_name, phone
            FROM public.suppliers
           WHERE is_active AND (name ILIKE $1 OR category ILIKE $1 OR contact_name ILIKE $1)
+            AND (NOT is_training OR $2)
           ORDER BY name ASC
           LIMIT 50`,
-        [`%${q}%`]
+        [`%${q}%`, guard.user.isTraining]
       )
     : await query<SupplierOption>(
         `SELECT id, name, category, contact_name, phone
            FROM public.suppliers
-          WHERE is_active
+          WHERE is_active AND (NOT is_training OR $1)
           ORDER BY name ASC
-          LIMIT 50`
+          LIMIT 50`,
+        [guard.user.isTraining]
       )
 
   return NextResponse.json({ data: suppliers })
@@ -67,6 +70,10 @@ export async function POST(request: Request) {
   if (!name) {
     return NextResponse.json({ error: 'A supplier name is required' }, { status: 400 })
   }
+
+  // A name a trainee invented is promoted to a real supplier when a real
+  // user adds it, so the sandbox purge can never take it from real work.
+  if (!guard.user.isTraining) await claimSupplierNameForRealUse(name)
 
   const existing = await queryOne<SupplierOption>(
     `SELECT id, name, category, contact_name, phone

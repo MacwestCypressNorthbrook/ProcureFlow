@@ -6,6 +6,7 @@ import { currentStage } from '@/lib/workflow'
 import { notifyRequisitionParties } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 const MIN_REASON = 10
 
@@ -23,6 +24,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
   const { id } = await params
+  const offWorld = await worldMismatch('request', id, user)
+  if (offWorld) return offWorld
 
   let body: { reason?: string }
   try {

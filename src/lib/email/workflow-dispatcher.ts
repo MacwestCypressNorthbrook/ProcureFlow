@@ -77,7 +77,8 @@ export async function dispatchWorkflowEmail({
 
     if (recipientUserId) {
       recipients = await query<User>(
-        `SELECT id, email, name, role FROM public.users WHERE id = $1 LIMIT 1`,
+        `SELECT id, email, name, role, COALESCE(is_training, false) AS is_training
+           FROM public.users WHERE id = $1 LIMIT 1`,
         [recipientUserId]
       )
     } else if (recipientRole) {
@@ -87,7 +88,7 @@ export async function dispatchWorkflowEmail({
       // Those map to a canonical role only through `normalizeRole`, which SQL
       // cannot call, so the match happens here rather than in the WHERE clause.
       const active = await query<User>(
-        `SELECT id, email, name, role
+        `SELECT id, email, name, role, COALESCE(is_training, false) AS is_training
            FROM public.users
           WHERE COALESCE(is_active, true)
             AND auth_id NOT LIKE 'pending:%'`
@@ -128,6 +129,15 @@ export async function dispatchWorkflowEmail({
           [requestId]
         )
       }
+    }
+
+    // The training sandbox and real work never email each other: a training
+    // requisition reaches only training accounts (whose mail is then dropped
+    // by sendEmail), a real one only real people.
+    const recordIsTraining = Boolean(req?.is_training ?? po?.is_training ?? false)
+    recipients = recipients.filter((r) => Boolean(r.is_training) === recordIsTraining)
+    if (recipients.length === 0) {
+      return { success: true, mocked: true }
     }
 
     // 3. Hydrate Project Site

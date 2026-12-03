@@ -5,6 +5,7 @@ import { STAGES, statusForStage } from '@/lib/workflow'
 import { createNotification } from '@/lib/notifications'
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
+import { worldMismatch } from '@/lib/training'
 
 /** Stages whose send-back also sends the purchase order back (mirrors the transition route). */
 const PO_SEND_BACK_STAGES = new Set(['cost_control', 'admin', 'finance'])
@@ -27,6 +28,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!limit.ok) return tooManyRequests('Too many recalls at once. Give it a moment.', limit.retryAfter)
 
   const { id } = await params
+  const offWorld = await worldMismatch('request', id, user)
+  if (offWorld) return offWorld
 
   let body: { reason?: string }
   try {

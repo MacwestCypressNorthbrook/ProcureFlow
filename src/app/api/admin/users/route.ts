@@ -1,5 +1,5 @@
 import { query, queryOne, execute } from '@/lib/db'
-import { requireRole, isElevated } from '@/lib/auth-guard'
+import { requireManagementRole, isElevated } from '@/lib/auth-guard'
 import { NextResponse } from 'next/server'
 import { setUserProjects } from '@/lib/projects'
 import { normalizeRole } from '@/lib/roles'
@@ -9,7 +9,7 @@ import type { User, UserWithProjects } from '@/lib/types'
 
 /** Every user, each with the project sites they are assigned to. */
 export async function GET() {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const users = await query<UserWithProjects>(
@@ -24,6 +24,8 @@ export async function GET() {
        FROM public.users u
        LEFT JOIN public.project_members pm ON pm.user_id = u.id
        LEFT JOIN public.projects p ON p.id = pm.project_id
+      -- The shared training accounts are managed by the sandbox, not here.
+      WHERE NOT COALESCE(u.is_training, false)
       GROUP BY u.id
       ORDER BY u.created_at DESC`
   )
@@ -40,7 +42,7 @@ export async function GET() {
  * them. `auth_id` is a placeholder until then.
  */
 export async function POST(request: Request) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   let body: { email?: string; name?: string; role?: string; phone?: string; project_ids?: string[] }
@@ -88,7 +90,7 @@ export async function POST(request: Request) {
 
 /** Update a user's role, name, email, phone, or active state. */
 export async function PATCH(request: Request) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   let body: {
@@ -182,7 +184,7 @@ export async function PATCH(request: Request) {
 
 /** Permanently delete a user profile. */
 export async function DELETE(request: Request) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const id = new URL(request.url).searchParams.get('id')

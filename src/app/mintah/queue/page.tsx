@@ -13,8 +13,8 @@ export default async function SupplyChainQueuePage() {
   const user = await requirePageRole('supply_chain')
   const [rows, decisionCount] = await Promise.all([
     // Who else at this stage has each one open (advisory badge).
-    getStageInbox('supply_chain').then((rows) => withPresence(rows, ['supply_chain'], user.id)),
-    getStageDecisionCount('supply_chain'),
+    getStageInbox('supply_chain', user.isTraining).then((rows) => withPresence(rows, ['supply_chain'], user.id)),
+    getStageDecisionCount('supply_chain', { training: user.isTraining }),
   ])
 
   return (

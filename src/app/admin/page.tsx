@@ -22,9 +22,15 @@ export default async function AdminPage() {
   // People and the audit trail are Super User data. Fetching them for an
   // Administrator would ship the rows in the RSC payload even with the tab
   // hidden, so the queries are skipped outright.
-  const maySeeUsers = can(user.role, 'admin:users')
-  const maySeeAudit = can(user.role, 'admin:audit')
-  const maySeePreferences = can(user.role, 'admin:preferences')
+  //
+  // A training account sees none of the system-management data — people,
+  // audit, preferences are real and shared — and every report below is cut
+  // to its own world. `W` is a SQL boolean literal, never user input.
+  const training = user.isTraining
+  const W = training ? 'TRUE' : 'FALSE'
+  const maySeeUsers = can(user.role, 'admin:users') && !training
+  const maySeeAudit = can(user.role, 'admin:audit') && !training
+  const maySeePreferences = can(user.role, 'admin:preferences') && !training
 
   // Which supplier a PO covers: its supplier_id once migration 017 is applied
   // and the PO carries one; otherwise its vendor name, normalized. Built here
@@ -66,6 +72,7 @@ export default async function AdminPage() {
        LEFT JOIN public.users rb ON rb.id = si.recorded_by
        LEFT JOIN public.users vb ON vb.id = si.verified_by
        LEFT JOIN public.request_attachments ra ON ra.id = si.attachment_id
+      WHERE COALESCE(r.is_training, false) IS ${W}
       ORDER BY si.invoice_date DESC, si.created_at DESC
       LIMIT 2000`
   ).catch((err) => {
@@ -134,6 +141,7 @@ export default async function AdminPage() {
        ) sup
       WHERE ${invoiceAttachmentSql(await attachmentsHaveInvoiceFlag())}
         AND COALESCE(ra.status, 'pending') <> 'declined'
+        AND r.is_training IS ${W}
         AND NOT EXISTS (
           SELECT 1 FROM public.supplier_invoices si WHERE si.attachment_id = ra.id
         )
@@ -161,6 +169,8 @@ export default async function AdminPage() {
          FROM public.users u
          LEFT JOIN public.project_members pm ON pm.user_id = u.id
          LEFT JOIN public.projects p ON p.id = pm.project_id
+        -- The shared training accounts are managed by the sandbox, not here.
+        WHERE NOT COALESCE(u.is_training, false)
         GROUP BY u.id
         ORDER BY u.created_at DESC
         LIMIT 500`
@@ -170,13 +180,18 @@ export default async function AdminPage() {
       `SELECT p.*, COUNT(pm.user_id)::int AS member_count
          FROM public.projects p
          LEFT JOIN public.project_members pm ON pm.project_id = p.id
+        WHERE p.is_training IS ${W}
         GROUP BY p.id
         ORDER BY p.status = 'archived', p.name ASC`
     ),
     query<SupplierRow>(
       `SELECT s.*, COUNT(ri.id)::int AS usage_count
          FROM public.suppliers s
-         LEFT JOIN public.request_items ri ON ri.supplier_id = s.id
+         LEFT JOIN public.request_items ri
+           ON ri.supplier_id = s.id
+          AND EXISTS (SELECT 1 FROM public.requests rq
+                       WHERE rq.id = ri.request_id AND rq.is_training IS ${W})
+        WHERE NOT s.is_training OR ${W}
         GROUP BY s.id
         ORDER BY s.is_active DESC, s.name ASC`
     ),
@@ -240,6 +255,7 @@ export default async function AdminPage() {
                     AND COALESCE(usr4.name, usr4.email) IS NOT NULL) AS approver_names,
                 ${approvalsListSql('r.id')} AS approvals_list
        ) appr ON true
+       WHERE r.is_training IS ${W}
        ORDER BY r.created_at DESC
        LIMIT 1000`
     ),
@@ -300,6 +316,7 @@ export default async function AdminPage() {
                WHERE ri.request_id = po.request_id
                  AND ${poMatchesSupplier}
          ) sl ON true
+        WHERE po.is_training IS ${W}
         ORDER BY po.created_at DESC
         LIMIT 2000`
     ),
@@ -330,6 +347,7 @@ export default async function AdminPage() {
            JOIN public.requests r ON r.id = ra.request_id
            LEFT JOIN public.purchase_orders po ON po.id = ra.po_id
            LEFT JOIN public.users u ON u.id = ra.performed_by
+          WHERE r.is_training IS ${W}
          UNION ALL
          SELECT a.id,
                 a.action,
@@ -346,7 +364,8 @@ export default async function AdminPage() {
            LEFT JOIN public.purchase_orders po ON po.id = a.po_id
            LEFT JOIN public.requests r ON r.id = po.request_id
            LEFT JOIN public.users u ON u.id = a.performed_by
-          WHERE NOT EXISTS (
+          WHERE COALESCE(po.is_training, false) IS ${W}
+            AND NOT EXISTS (
                   SELECT 1 FROM public.request_approvals ra
                    WHERE ra.request_id = po.request_id
                      AND (ra.po_id IS NULL OR ra.po_id = a.po_id)
@@ -379,6 +398,7 @@ export default async function AdminPage() {
     <AdminClient
       user={{ name: user.name, email: user.email }}
       role={user.role}
+      training={training}
       users={users}
       projects={projects}
       suppliers={suppliers}

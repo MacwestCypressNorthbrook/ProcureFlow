@@ -9,6 +9,7 @@ import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import { checkUpload, isOwnStorageKey } from '@/lib/uploads'
 import type { Request as DbRequest, PurchaseOrder } from '@/lib/types'
 import { poHasSupplierColumn, resolvePoSupplier } from '@/lib/po-supplier'
+import { worldMismatch } from '@/lib/training'
 
 /**
  * Correct or remove a purchase order the Administrator already attached.
@@ -65,6 +66,8 @@ export async function PATCH(
   const { id, poId } = await params
   const guard = await requireCapability('request:convert')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const limit = await rateLimit(`po-upload:${guard.user.id}`, { max: 20, windowSeconds: 300 })
   if (!limit.ok) return tooManyRequests('Too many changes at once. Wait a few minutes and try again.', limit.retryAfter)
@@ -132,8 +135,9 @@ export async function PATCH(
   // PO numbers are unique across the system.
   if (poNumber && poNumber.toLowerCase() !== String(po.po_number ?? '').toLowerCase()) {
     const taken = await queryOne<{ id: string }>(
-      `SELECT id FROM public.purchase_orders WHERE lower(po_number) = lower($1) AND id <> $2 LIMIT 1`,
-      [poNumber, poId]
+      `SELECT id FROM public.purchase_orders
+        WHERE lower(po_number) = lower($1) AND id <> $2 AND is_training = $3 LIMIT 1`,
+      [poNumber, poId, guard.user.isTraining]
     )
     if (taken) {
       return NextResponse.json({ error: `PO #${poNumber} is already in use.` }, { status: 409 })
@@ -262,6 +266,8 @@ export async function DELETE(
   const { id, poId } = await params
   const guard = await requireCapability('request:convert')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const loaded = await load(id, poId)
   if (loaded.error) return loaded.error

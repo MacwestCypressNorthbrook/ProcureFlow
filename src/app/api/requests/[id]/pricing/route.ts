@@ -5,6 +5,7 @@ import { formatQuantity } from '@/lib/utils'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest } from '@/lib/types'
 import { lineNeedsSupplier, supplierRequiredMessage } from '@/lib/supplier-rule'
+import { worldMismatch } from '@/lib/training'
 
 interface IncomingItemPrice {
   id?: string
@@ -35,6 +36,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { id } = await params
   const guard = await requireCapability('request:review')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<DbRequest & { sent_back_to: string | null }>(
     `SELECT * FROM public.requests WHERE id = $1 LIMIT 1`,
@@ -111,8 +114,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   ]
   if (supplierIds.length > 0) {
     const found = await queryOne<{ count: number }>(
-      `SELECT COUNT(*)::int AS count FROM public.suppliers WHERE id = ANY($1::uuid[]) AND is_active`,
-      [supplierIds]
+      // Real work may not reference a supplier a trainee invented.
+      `SELECT COUNT(*)::int AS count FROM public.suppliers
+        WHERE id = ANY($1::uuid[]) AND is_active AND (NOT is_training OR $2)`,
+      [supplierIds, guard.user.isTraining]
     )
     if ((found?.count ?? 0) !== supplierIds.length) {
       return NextResponse.json({ error: 'One or more suppliers are no longer available' }, { status: 400 })

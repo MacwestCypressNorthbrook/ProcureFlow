@@ -16,7 +16,13 @@ import { isMissingTable } from '@/lib/supplier-invoices'
  *
  * Drafts, rejected and cancelled requisitions are left out of every figure.
  */
-const LIVE = `r.status NOT IN ('draft', 'rejected', 'cancelled')`
+/**
+ * Requisitions that count toward a supplier's figures: live ones, from the
+ * viewer's own world only, so sandbox prices never skew a real supplier's
+ * history. The boolean is inlined as a literal (never user input).
+ */
+const liveIn = (training: boolean) =>
+  `r.status NOT IN ('draft', 'rejected', 'cancelled') AND r.is_training IS ${training ? 'TRUE' : 'FALSE'}`
 
 export interface SupplierProfile {
   id: string
@@ -103,14 +109,16 @@ export interface SupplierInsights {
   invoices: InvoiceSummary | null
 }
 
-export async function getSupplierInsights(id: string): Promise<SupplierInsights | null> {
+export async function getSupplierInsights(id: string, training: boolean): Promise<SupplierInsights | null> {
   // A malformed id would be a Postgres cast error, not a clean "not found".
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const LIVE = liveIn(training)
 
+  // A supplier a trainee invented does not exist for real users.
   const profile = await queryOne<SupplierProfile>(
     `SELECT id, name, category, contact_name, phone, email, address, tin, notes, is_active
-       FROM public.suppliers WHERE id = $1`,
-    [id]
+       FROM public.suppliers WHERE id = $1 AND (NOT is_training OR $2)`,
+    [id, training]
   )
   if (!profile) return null
 
@@ -203,7 +211,7 @@ export async function getSupplierInsights(id: string): Promise<SupplierInsights 
     months: fillMonths(months),
     items,
     recent,
-    invoices: await getInvoiceSummary(id),
+    invoices: await getInvoiceSummary(id, training),
   }
 }
 
@@ -223,7 +231,8 @@ function fillMonths(found: MonthPoint[]): MonthPoint[] {
 /** Statuses after Supply Chain has priced the requisition, when an invoice is expected. */
 const PAST_PRICING = `('pending_cost_control', 'pending_admin', 'pending_finance', 'completed')`
 
-async function getInvoiceSummary(id: string): Promise<InvoiceSummary | null> {
+async function getInvoiceSummary(id: string, training: boolean): Promise<InvoiceSummary | null> {
+  const LIVE = liveIn(training)
   try {
     const [totals, awaiting, over, recent] = await Promise.all([
       queryOne<{ count: number; verified: number; invoiced: number }>(
@@ -241,6 +250,7 @@ async function getInvoiceSummary(id: string): Promise<InvoiceSummary | null> {
              FROM public.request_items ri
              JOIN public.requests r ON r.id = ri.request_id
             WHERE ri.supplier_id = $1 AND ri.unit_price > 0 AND r.status IN ${PAST_PRICING}
+              AND r.is_training IS ${training ? 'TRUE' : 'FALSE'}
               AND NOT EXISTS (
                 SELECT 1 FROM public.supplier_invoices i WHERE i.request_id = r.id AND i.supplier_id = $1
               )

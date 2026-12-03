@@ -70,10 +70,13 @@ export async function resolvePoSupplier(
   if (local.length === 1) return local[0]
   if (local.length > 1) return null
 
+  // A real requisition's PO never links to a supplier a trainee invented.
   const directory = await query<{ id: string; name: string }>(
     `SELECT id, name FROM public.suppliers
-      WHERE regexp_replace(lower(name), '[^a-z0-9]', '', 'g') = $1`,
-    [key]
+      WHERE regexp_replace(lower(name), '[^a-z0-9]', '', 'g') = $1
+        AND (NOT is_training
+             OR (SELECT r.is_training FROM public.requests r WHERE r.id = $2))`,
+    [key, requestId]
   )
   return directory.length === 1 ? directory[0] : null
 }

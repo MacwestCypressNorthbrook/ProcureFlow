@@ -56,7 +56,7 @@ export default async function StageReview({
   /** The queue's route, where the Previous / Next order was recorded. Defaults to `backHref`. */
   queueBase?: string
 }) {
-  const bundle = await getReviewBundle(requestId)
+  const bundle = await getReviewBundle(requestId, user.isTraining)
   if (!bundle) notFound()
 
   const { request, items, po, pos, documents, history } = bundle
@@ -74,8 +74,9 @@ export default async function StageReview({
     ? await query<SupplierOption>(
       `SELECT id, name, category, contact_name, phone
            FROM public.suppliers
-          WHERE is_active
-          ORDER BY name ASC`
+          WHERE is_active AND (NOT is_training OR $1)
+          ORDER BY name ASC`,
+      [user.isTraining]
     )
     : []
 

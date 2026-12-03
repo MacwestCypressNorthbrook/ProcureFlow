@@ -4,6 +4,7 @@ import { canActAt, currentStage } from '@/lib/workflow'
 import { getPresence, releasePresence, touchPresence } from '@/lib/presence'
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
+import { worldMismatch } from '@/lib/training'
 
 /**
  * Presence on a requisition — called only on user activity, never on a timer.
@@ -23,6 +24,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!limit.ok) return tooManyRequests('Too many presence updates.', limit.retryAfter)
 
   const { id } = await params
+  const offWorld = await worldMismatch('request', id, user)
+  if (offWorld) return offWorld
   let body: { release?: boolean } = {}
   try {
     // sendBeacon posts text/plain; parse leniently.

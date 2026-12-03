@@ -19,7 +19,9 @@ export default async function FinancePage() {
       `SELECT po.*, r.description AS request_description
          FROM public.purchase_orders po
          LEFT JOIN public.requests r ON r.id = po.request_id
-        ORDER BY po.created_at DESC`
+        WHERE po.is_training = $1
+        ORDER BY po.created_at DESC`,
+      [user.isTraining]
     )
   } catch (err) {
     console.error('Failed to load POs from Neon:', err)

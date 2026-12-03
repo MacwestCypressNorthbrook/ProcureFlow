@@ -5,6 +5,7 @@ import { dispatchWorkflowEmail } from '@/lib/email/workflow-dispatcher'
 import { recordPayment, paymentSummary } from '@/lib/payments'
 import { NextResponse } from 'next/server'
 import type { PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 /**
  * Record a payment — in full, or an instalment.
@@ -16,6 +17,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params
   const guard = await requireCapability('po:pay')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const po = await queryOne<PurchaseOrder>(
     `SELECT * FROM public.purchase_orders WHERE id = $1 LIMIT 1`,

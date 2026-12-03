@@ -3,6 +3,7 @@ import { requireCapability } from '@/lib/auth-guard'
 import { createNotification } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import type { PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 /** Statuses a purchase order cannot be rejected from: paid, final, or already closed. */
 const CLOSED = ['partially_paid', 'paid', 'approved', 'rejected', 'cancelled']
@@ -15,6 +16,8 @@ export async function POST(
   const body = await request.json()
   const guard = await requireCapability('po:approve')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const reason = body.reason || 'Rejection requested'
 

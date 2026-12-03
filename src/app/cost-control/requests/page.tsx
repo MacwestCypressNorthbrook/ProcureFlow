@@ -5,11 +5,12 @@ import { PageContainer } from '@/components/shared/ui-kit'
 export const dynamic = 'force-dynamic'
 
 export default async function CostControlAllRequestsPage() {
-  await requirePageRole('cost_control')
+  const user = await requirePageRole('cost_control')
 
   return (
     <PageContainer className="space-y-6">
       <AllRequisitionsView
+        training={user.isTraining}
         stage="cost_control"
         queueHref="/cost-control"
         queueLabel="Awaiting Review"

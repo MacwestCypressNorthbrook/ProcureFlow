@@ -22,8 +22,8 @@ export default async function CostControlPage() {
 
   const [pending, decisions] = await Promise.all([
     // Who else at this stage has each one open (advisory badge).
-    getStageInbox('cost_control').then((rows) => withPresence(rows, ['cost_control'], user.id)),
-    getStageDecisions('cost_control', { limit: 500 }),
+    getStageInbox('cost_control', user.isTraining).then((rows) => withPresence(rows, ['cost_control'], user.id)),
+    getStageDecisions('cost_control', { limit: 500, training: user.isTraining }),
   ])
 
   const tabs = [

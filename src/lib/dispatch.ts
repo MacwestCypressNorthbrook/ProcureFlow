@@ -1,6 +1,7 @@
 import { queryOne } from '@/lib/db'
 import { dispatchPendingReminders, dispatchEmailDigests, dispatchStageDigests } from '@/lib/notifications'
 import { pruneRateLimits } from '@/lib/rate-limit'
+import { purgeExpiredTraining, type PurgeResult } from '@/lib/training'
 
 /** How long one claim holds off every other run, on any instance. */
 const LEASE_SECONDS = 120
@@ -32,6 +33,7 @@ export interface DispatchResult {
   processed?: number
   emailDigests?: Awaited<ReturnType<typeof dispatchEmailDigests>>['sent']
   stageDigests?: Record<string, number>
+  trainingPurged?: PurgeResult | null
 }
 
 /** Everything time-based: due reminders, role digests, stage digests, housekeeping. */
@@ -50,11 +52,21 @@ export async function runDispatch(): Promise<DispatchResult> {
   // Rate-limit counters are only meaningful for an hour; anything older is dead weight.
   await pruneRateLimits()
 
+  // Training-sandbox records past their 5-hour life. One indexed existence
+  // check when nothing has expired, which is almost every run.
+  let trainingPurged: PurgeResult | null = null
+  try {
+    trainingPurged = await purgeExpiredTraining()
+  } catch (err) {
+    console.error('Training purge failed:', err)
+  }
+
   return {
     ran: true,
     processed: result.processed,
     emailDigests: digests.sent,
     stageDigests: stageDigests.sent,
+    trainingPurged,
   }
 }
 

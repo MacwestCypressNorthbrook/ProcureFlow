@@ -5,6 +5,7 @@ import { createNotification } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest } from '@/lib/types'
 import { currentStage, STAGES, type RequestStatus } from '@/lib/workflow'
+import { worldMismatch } from '@/lib/training'
 
 /** Hours a requester must wait before nudging the same request again. */
 const COOLDOWN_HOURS = 6
@@ -54,6 +55,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
   const { id } = await params
+  const offWorld = await worldMismatch('request', id, user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<DbRequest>(
     `SELECT id, purpose, status, created_by, created_at, sent_back_to

@@ -20,8 +20,8 @@ export default async function AdminPOQueuePage() {
   const user = await requirePageRole('administrator', 'super_user')
   const [rows, decisionCount] = await Promise.all([
     // Who else at this stage has each one open (advisory badge).
-    getStageInbox('admin').then((rows) => withPresence(rows, ['admin'], user.id)),
-    getStageDecisionCount('admin'),
+    getStageInbox('admin', user.isTraining).then((rows) => withPresence(rows, ['admin'], user.id)),
+    getStageDecisionCount('admin', { training: user.isTraining }),
   ])
 
   return (

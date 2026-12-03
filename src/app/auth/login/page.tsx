@@ -213,6 +213,12 @@ function LoginForm() {
               Create an account
             </Link>
           </p>
+          <p className="mt-3 text-center text-sm text-muted-foreground">
+            In a training session?{' '}
+            <Link href="/training" className="font-medium text-primary hover:underline">
+              Open the training sandbox
+            </Link>
+          </p>
         </div>
       </div>
     </div>

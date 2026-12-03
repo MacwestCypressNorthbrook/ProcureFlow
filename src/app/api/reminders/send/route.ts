@@ -37,5 +37,6 @@ export async function POST(request: Request) {
     processed: result.processed,
     emailDigests: result.emailDigests,
     stageDigests: result.stageDigests,
+    trainingPurged: result.trainingPurged,
   })
 }

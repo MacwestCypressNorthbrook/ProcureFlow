@@ -4,6 +4,7 @@ import { createNotification } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import type { PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 export async function GET(
   request: Request,
@@ -12,6 +13,8 @@ export async function GET(
   const { id } = await params
   const guard = await requireCapability('po:comment')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const limit = await rateLimit(`comment:${guard.user.id}`, { max: 30, windowSeconds: 60 })
   if (!limit.ok) return tooManyRequests('Too many comments at once. Give it a moment.', limit.retryAfter)
@@ -46,6 +49,8 @@ export async function POST(
   const body = await request.json()
   const guard = await requireCapability('po:comment')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   if (!body.content || !body.content.trim()) {
     return NextResponse.json({ error: 'content is required' }, { status: 400 })

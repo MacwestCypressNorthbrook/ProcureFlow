@@ -25,6 +25,7 @@ import { dispatchWorkflowEmail } from '@/lib/email/workflow-dispatcher'
 import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import type { Request as DbRequest, PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 type Action = 'approve' | 'send_back' | 'resubmit' | 'reject' | 'mark_urgent'
 
@@ -109,6 +110,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!limit.ok) return tooManyRequests('Too many approvals at once. Give it a moment.', limit.retryAfter)
 
   const { id } = await params
+  const offWorld = await worldMismatch('request', id, user)
+  if (offWorld) return offWorld
 
   let body: { action?: Action; comment?: string; reason?: string; target?: string }
   try {

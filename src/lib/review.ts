@@ -37,7 +37,7 @@ export interface QueueRow extends DbRequest {
  * the same columns — requester, site, line count, documents and the purchase
  * order once one exists.
  */
-export async function getStageQueue(statuses: RequestStatus[]): Promise<QueueRow[]> {
+export async function getStageQueue(statuses: RequestStatus[], training: boolean): Promise<QueueRow[]> {
   if (statuses.length === 0) return []
   try {
     return await query<QueueRow>(
@@ -68,8 +68,9 @@ export async function getStageQueue(statuses: RequestStatus[]): Promise<QueueRow
                LIMIT 1
          ) po ON true
         WHERE r.status = ANY($1::text[])
+          AND r.is_training = $2
         ORDER BY r.is_urgent DESC, r.created_at DESC`,
-      [statuses]
+      [statuses, training]
     )
   } catch (err) {
     console.error('Failed to load the stage queue from Neon:', err)
@@ -87,7 +88,7 @@ export async function getStageQueue(statuses: RequestStatus[]): Promise<QueueRow
  * requisition vanished from the queue it had been returned to and only showed
  * under All Requisitions.
  */
-export async function getStageInbox(stage: Stage): Promise<QueueRow[]> {
+export async function getStageInbox(stage: Stage, training: boolean): Promise<QueueRow[]> {
   try {
     return await query<QueueRow>(
       `SELECT r.*,
@@ -116,10 +117,11 @@ export async function getStageInbox(stage: Stage): Promise<QueueRow[]> {
                ORDER BY created_at DESC
                LIMIT 1
          ) po ON true
-        WHERE r.status = $1
-           OR (r.status = 'sent_back' AND r.sent_back_to = $2)
+        WHERE (r.status = $1
+           OR (r.status = 'sent_back' AND r.sent_back_to = $2))
+          AND r.is_training = $3
         ORDER BY r.is_urgent DESC, r.created_at DESC`,
-      [statusForStage(stage), stage]
+      [statusForStage(stage), stage, training]
     )
   } catch (err) {
     console.error('Failed to load the stage inbox from Neon:', err)
@@ -192,7 +194,12 @@ export interface ReviewBundle {
  * Documents come from both the requisition and its purchase order, because
  * every stage from the Administrator onward reviews both.
  */
-export async function getReviewBundle(requestId: string): Promise<ReviewBundle | null> {
+/**
+ * One requisition with everything a reviewer needs, or null if it does not
+ * exist — or belongs to the other world (training vs real), which the caller
+ * must treat exactly like not found.
+ */
+export async function getReviewBundle(requestId: string, training: boolean): Promise<ReviewBundle | null> {
   try {
     const request = await queryOne<QueueRow>(
       `SELECT r.*,
@@ -210,8 +217,9 @@ export async function getReviewBundle(requestId: string): Promise<ReviewBundle |
          LEFT JOIN public.users u ON u.id = r.created_by
          LEFT JOIN public.users uu ON uu.id = r.urgent_marked_by
         WHERE r.id = $1
+          AND r.is_training = $2
         LIMIT 1`,
-      [requestId]
+      [requestId, training]
     )
     if (!request) return null
 
@@ -373,7 +381,7 @@ const DECISION_EXCLUDED = `('submitted', 'edited')`
 
 export async function getStageDecisions(
   stage: Stage,
-  { limit = 200, actorId }: { limit?: number; actorId?: string } = {}
+  { limit = 200, actorId, training }: { limit?: number; actorId?: string; training: boolean }
 ): Promise<StageDecision[]> {
   try {
     return await query<StageDecision>(
@@ -403,9 +411,10 @@ export async function getStageDecisions(
           -- Raising and editing a requisition are history, not a stage's decision.
           AND a.action NOT IN ${DECISION_EXCLUDED}
           AND ($2::uuid IS NULL OR a.performed_by = $2)
+          AND r.is_training = $4
         ORDER BY a.created_at DESC
         LIMIT $3`,
-      [stage, actorId ?? null, limit]
+      [stage, actorId ?? null, limit, training]
     )
   } catch (err) {
     console.error('Failed to load stage decisions from Neon:', err)
@@ -417,15 +426,20 @@ export async function getStageDecisions(
  * How many decisions a stage has recorded — for tab badges, which need the
  * number, not 500 rows fetched to count them (and capped at 500 besides).
  */
-export async function getStageDecisionCount(stage: Stage, actorId?: string): Promise<number> {
+export async function getStageDecisionCount(
+  stage: Stage,
+  { actorId, training }: { actorId?: string; training: boolean }
+): Promise<number> {
   try {
     const row = await queryOne<{ count: number }>(
       `SELECT COUNT(*)::int AS count
          FROM public.request_approvals a
+         JOIN public.requests r ON r.id = a.request_id
         WHERE a.stage = $1
           AND a.action NOT IN ${DECISION_EXCLUDED}
-          AND ($2::uuid IS NULL OR a.performed_by = $2)`,
-      [stage, actorId ?? null]
+          AND ($2::uuid IS NULL OR a.performed_by = $2)
+          AND r.is_training = $3`,
+      [stage, actorId ?? null, training]
     )
     return row?.count ?? 0
   } catch (err) {
@@ -435,10 +449,12 @@ export async function getStageDecisionCount(stage: Stage, actorId?: string): Pro
 }
 
 /** Count waiting at each of a role's stages, for dashboard tiles. */
-export async function getStageCounts(): Promise<Record<string, number>> {
+export async function getStageCounts(training: boolean): Promise<Record<string, number>> {
   try {
     const rows = await query<{ status: string; count: number }>(
-      `SELECT status, COUNT(*)::int AS count FROM public.requests GROUP BY status`
+      `SELECT status, COUNT(*)::int AS count FROM public.requests
+        WHERE is_training = $1 GROUP BY status`,
+      [training]
     )
     return Object.fromEntries(rows.map((r) => [r.status, r.count]))
   } catch (err) {

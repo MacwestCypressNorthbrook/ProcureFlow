@@ -4,6 +4,7 @@ import { createNotification } from '@/lib/notifications'
 import { dispatchWorkflowEmail } from '@/lib/email/workflow-dispatcher'
 import { NextResponse } from 'next/server'
 import type { PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 /** Statuses with nothing left to revise: paid, final, closed, or already sent back. */
 const CLOSED = ['partially_paid', 'paid', 'approved', 'rejected', 'cancelled', 'sent_back']
@@ -16,6 +17,8 @@ export async function POST(
   const body = await request.json()
   const guard = await requireCapability('po:approve')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   if (!body.reason || !body.reason.trim()) {
     return NextResponse.json({ error: 'reason is required' }, { status: 400 })

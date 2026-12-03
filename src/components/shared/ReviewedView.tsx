@@ -43,8 +43,8 @@ export default async function ReviewedView({
   // The whole record, not the latest 500: this page is the stage's history, and
   // its tiles (approved, sent back, value) count from these rows.
   const [decisions, pending] = await Promise.all([
-    getStageDecisions(stage, { limit: 10000, actorId: mineOnly ? user.id : undefined }),
-    queueHref && reviewedHref ? getStageInbox(stage) : Promise.resolve([]),
+    getStageDecisions(stage, { limit: 10000, actorId: mineOnly ? user.id : undefined, training: user.isTraining }),
+    queueHref && reviewedHref ? getStageInbox(stage, user.isTraining) : Promise.resolve([]),
   ])
 
   // Recall: only decisions that could still be recalled are checked — a

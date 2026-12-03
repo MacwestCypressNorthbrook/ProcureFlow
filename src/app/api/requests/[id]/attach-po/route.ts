@@ -8,6 +8,7 @@ import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 import { checkUpload, isOwnStorageKey } from '@/lib/uploads'
 import type { Request as DbRequest, PurchaseOrder } from '@/lib/types'
 import { poHasSupplierColumn, resolvePoSupplier } from '@/lib/po-supplier'
+import { worldMismatch } from '@/lib/training'
 
 /** One purchase order in a submission, before it is stored. */
 interface OrderInput {
@@ -124,6 +125,8 @@ export async function POST(
   const { id } = await params
   const guard = await requireCapability('request:convert')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const limit = await rateLimit(`po-upload:${guard.user.id}`, { max: 20, windowSeconds: 300 })
   if (!limit.ok) return tooManyRequests('Too many uploads. Wait a few minutes and try again.', limit.retryAfter)
@@ -242,8 +245,10 @@ export async function POST(
   // is being re-attached (a replacement PDF, a corrected amount); one on
   // another requisition is a typo that would otherwise surface as a 500.
   const existing = await query<PurchaseOrder>(
-    `SELECT * FROM public.purchase_orders WHERE lower(po_number) = ANY($1::text[])`,
-    [[...seen]]
+    // Numbers are unique within a world (migration 024): a trainee's PO-1001
+    // neither clashes with nor reveals a real PO-1001.
+    `SELECT * FROM public.purchase_orders WHERE lower(po_number) = ANY($1::text[]) AND is_training = $2`,
+    [[...seen], guard.user.isTraining]
   )
   const clash = existing.find((po) => po.request_id !== id)
   if (clash) {

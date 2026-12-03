@@ -3,6 +3,7 @@ import { requireCapability } from '@/lib/auth-guard'
 import { createNotification } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 export async function POST(
   request: Request,
@@ -11,6 +12,8 @@ export async function POST(
   const { id } = await params
   const guard = await requireCapability('request:review')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<DbRequest>(
     `SELECT id, purpose, created_by, status FROM public.requests WHERE id = $1 LIMIT 1`,

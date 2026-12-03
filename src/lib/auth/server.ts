@@ -45,6 +45,8 @@ export interface ResolvedUser {
   name: string
   role: string
   authId: string
+  /** A training-sandbox account: sees only training records, and only creates them. */
+  isTraining: boolean
 }
 
 interface UserRow {
@@ -54,9 +56,10 @@ interface UserRow {
   role: string
   auth_id: string
   is_active: boolean
+  is_training: boolean | null
 }
 
-const USER_COLUMNS = `id, email, name, role, auth_id, is_active`
+const USER_COLUMNS = `id, email, name, role, auth_id, is_active, COALESCE(is_training, false) AS is_training`
 
 function toResolvedUser(row: UserRow, fallbackName = ''): ResolvedUser {
   return {
@@ -65,6 +68,7 @@ function toResolvedUser(row: UserRow, fallbackName = ''): ResolvedUser {
     name: row.name || fallbackName,
     role: row.role,
     authId: row.auth_id,
+    isTraining: row.is_training === true,
   }
 }
 

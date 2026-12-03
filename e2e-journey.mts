@@ -45,14 +45,14 @@ const stages = ['lead', 'supply_chain', 'cost_control', 'admin'] as const
 for (const stage of stages) {
   await execute(`UPDATE public.requests SET status = $2 WHERE id = $1`, [id, statusForStage(stage)])
 
-  const mine = await getStageQueue([statusForStage(stage)])
+  const mine = await getStageQueue([statusForStage(stage)], false)
   check(`visible in the ${stage} queue`, mine.some((r) => r.id === id))
 
   // The invariant you asked for: it must not appear in any other stage's queue.
   const others = stages.filter((s) => s !== stage)
   const leaked: string[] = []
   for (const other of others) {
-    const q = await getStageQueue([statusForStage(other)])
+    const q = await getStageQueue([statusForStage(other)], false)
     if (q.some((r) => r.id === id)) leaked.push(other)
   }
   check(`hidden from every later/earlier queue while at ${stage}`, leaked.length === 0, leaked.join(','))
@@ -73,7 +73,7 @@ const bounced = await queryOne<{ status: string; sent_back_to: string; return_to
   `SELECT status, sent_back_to, return_to_stage FROM public.requests WHERE id = $1`, [id]
 )
 check('held by Supply Chain, not the requester', currentStage(bounced!.status, bounced!.sent_back_to) === 'supply_chain')
-const ccQueue = await getStageQueue([statusForStage('cost_control')])
+const ccQueue = await getStageQueue([statusForStage('cost_control')], false)
 check('drops out of the Cost Control queue while bounced', !ccQueue.some((r) => r.id === id))
 
 await execute(
@@ -96,14 +96,14 @@ const urgentRow = await queryOne<{ is_urgent: boolean; urgent_reason: string }>(
 )
 check('the urgent flag persists', urgentRow?.is_urgent === true)
 check('the reason travels with it', urgentRow?.urgent_reason === 'Site stopped — e2e test')
-const urgentQueue = await getStageQueue([statusForStage('cost_control')])
+const urgentQueue = await getStageQueue([statusForStage('cost_control')], false)
 check('urgent items sort to the top of the queue',
   urgentQueue.length === 0 || urgentQueue[0].is_urgent === true || !urgentQueue.some((r) => r.id === id),
   String(urgentQueue[0]?.is_urgent))
 
 // ── The reviewer's bundle ────────────────────────────────────────
 console.log('\n── Review bundle')
-const bundle = await getReviewBundle(id)
+const bundle = await getReviewBundle(id, false)
 check('requisition loads', Boolean(bundle))
 check('line items included', (bundle?.items.length ?? 0) === 1)
 check('documents reach every reviewer', (bundle?.documents.length ?? 0) >= 1)

@@ -11,11 +11,12 @@ export const dynamic = 'force-dynamic'
  * they follow it through Supply Chain, Cost Control and Administration.
  */
 export default async function ProjectLeadAllRequestsPage() {
-  await requirePageRole('project_lead')
+  const user = await requirePageRole('project_lead')
 
   return (
     <PageContainer className="space-y-6">
       <AllRequisitionsView
+        training={user.isTraining}
         stage="lead"
         queueHref="/sam/requests"
         queueLabel="Awaiting Review"

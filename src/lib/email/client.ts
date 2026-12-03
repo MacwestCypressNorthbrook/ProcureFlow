@@ -2,6 +2,7 @@ import { Resend } from 'resend'
 import nodemailer, { type Transporter } from 'nodemailer'
 import { requestLinkForRole } from '@/lib/links'
 import { roleLabel as labelForRole } from '@/lib/roles'
+import { isTrainingEmail } from '@/lib/training-shared'
 
 interface SendEmailOptions {
   to: string | string[]
@@ -51,7 +52,14 @@ function getSmtpTransport(): Transporter | null {
 export async function sendEmail(
   options: SendEmailOptions
 ): Promise<{ success: boolean; id?: string; error?: string; mocked?: boolean }> {
-  const recipients = Array.isArray(options.to) ? options.to : [options.to]
+  // Training accounts have undeliverable addresses by design; never hand one
+  // to a provider (it would bounce and count against the sender's reputation).
+  const recipients = (Array.isArray(options.to) ? options.to : [options.to]).filter(
+    (to) => !isTrainingEmail(to)
+  )
+  if (recipients.length === 0) {
+    return { success: true, id: 'training-suppressed', mocked: true }
+  }
   const resend = getResendClient()
   // Remember why a configured provider refused, so the caller is not told the
   // send was mocked when it actually failed.

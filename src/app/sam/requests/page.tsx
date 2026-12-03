@@ -14,8 +14,8 @@ export default async function LeadQueuePage() {
   const user = await requirePageRole('project_lead')
   const [rows, decisionCount] = await Promise.all([
     // Who else at this stage has each one open (advisory badge).
-    getStageInbox('lead').then((rows) => withPresence(rows, ['lead'], user.id)),
-    getStageDecisionCount('lead'),
+    getStageInbox('lead', user.isTraining).then((rows) => withPresence(rows, ['lead'], user.id)),
+    getStageDecisionCount('lead', { training: user.isTraining }),
   ])
 
   return (

@@ -22,12 +22,14 @@ export default async function MintahPage() {
     // The queue comes from the shared inbox so it carries supplier names; the
     // stages either side are only counted, never listed here.
     const [queueRes, decisionsRes, counts] = await Promise.all([
-      getStageInbox('supply_chain'),
-      getStageDecisions('supply_chain', { limit: 1000, actorId: user.id }),
+      getStageInbox('supply_chain', user.isTraining),
+      getStageDecisions('supply_chain', { limit: 1000, actorId: user.id, training: user.isTraining }),
       query<{ lead: number; cost_control: number }>(
         `SELECT COUNT(*) FILTER (WHERE status = 'pending_lead')::int AS lead,
                 COUNT(*) FILTER (WHERE status = 'pending_cost_control')::int AS cost_control
-           FROM public.requests`
+           FROM public.requests
+          WHERE is_training = $1`,
+        [user.isTraining]
       ),
     ])
     reviewingRequests = queueRes

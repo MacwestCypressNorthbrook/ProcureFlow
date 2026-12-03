@@ -1,5 +1,5 @@
 import { query, queryOne } from '@/lib/db'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { NextResponse } from 'next/server'
 import type { Project, ProjectWithMemberCount } from '@/lib/types'
 
@@ -7,7 +7,7 @@ const PROJECT_STATUSES = ['active', 'on_hold', 'archived']
 
 /** List every project site with how many people are assigned to it. */
 export async function GET() {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const projects = await query<ProjectWithMemberCount>(
@@ -23,7 +23,7 @@ export async function GET() {
 
 /** Create a project site. */
 export async function POST(request: Request) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   let body: Record<string, string | undefined>

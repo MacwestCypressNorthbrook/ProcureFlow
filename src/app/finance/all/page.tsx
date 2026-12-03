@@ -10,7 +10,7 @@ import type { PurchaseOrder } from '@/lib/types'
 export const dynamic = 'force-dynamic'
 
 export default async function FinanceAllPage() {
-  await requirePageRole('finance')
+  const user = await requirePageRole('finance')
   let pos: PurchaseOrder[] = []
 
   try {
@@ -31,7 +31,9 @@ export default async function FinanceAllPage() {
                LIMIT 1
          ) ra ON true
          LEFT JOIN public.users ra_u ON ra_u.id = ra.performed_by
-        ORDER BY po.created_at DESC`
+        WHERE po.is_training = $1
+        ORDER BY po.created_at DESC`,
+      [user.isTraining]
     )
   } catch (err) {
     console.error('Failed to query all POs from Neon:', err)

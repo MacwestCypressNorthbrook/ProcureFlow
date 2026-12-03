@@ -4,6 +4,7 @@ import { isElevated } from '@/lib/roles'
 import { canRecordInvoiceOn } from '@/lib/workflow'
 import { getRequestInvoices, isMissingTable, type SupplierInvoice } from '@/lib/supplier-invoices'
 import { NextResponse } from 'next/server'
+import { worldMismatch } from '@/lib/training'
 
 const READERS = ['engineer', 'project_lead', 'supply_chain', 'cost_control', 'finance', 'super_user', 'administrator'] as const
 
@@ -27,6 +28,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params
   const guard = await requireRole(...READERS)
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const data = await getRequestInvoices(id)
   if (data === null) {
@@ -48,6 +51,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params
   const guard = await requireCapability('invoice:record')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const req = await queryOne<{ id: string; status: string; sent_back_to: string | null }>(
     `SELECT id, status, sent_back_to FROM public.requests WHERE id = $1`,
@@ -128,8 +133,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const dup = await queryOne<{ request_id: string; purpose: string }>(
         `SELECT i.request_id, r.purpose
            FROM public.supplier_invoices i JOIN public.requests r ON r.id = i.request_id
-          WHERE i.supplier_id = $1 AND lower(btrim(i.invoice_number)) = lower(btrim($2))`,
-        [supplierId, invoiceNumber]
+          WHERE i.supplier_id = $1 AND lower(btrim(i.invoice_number)) = lower(btrim($2))
+            AND r.is_training = $3`,
+        [supplierId, invoiceNumber, guard.user.isTraining]
       )
       const where = dup ? (dup.request_id === id ? 'on this requisition' : `on "${dup.purpose}"`) : 'already'
       return NextResponse.json(
@@ -147,6 +153,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { id } = await params
   const guard = await requireCapability('invoice:verify')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   let body: { invoiceId?: string; action?: string }
   try {
@@ -183,6 +191,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const { id } = await params
   const guard = await requireCapability('invoice:record')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const invoiceId = new URL(request.url).searchParams.get('invoiceId')
   if (!invoiceId || !/^[0-9a-f-]{36}$/i.test(invoiceId)) {

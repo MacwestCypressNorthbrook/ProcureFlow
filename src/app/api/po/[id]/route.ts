@@ -5,6 +5,7 @@ import { formatCurrency } from '@/lib/utils'
 import { NextResponse } from 'next/server'
 import type { PurchaseOrder } from '@/lib/types'
 import { getPoAuditTrail, poAuditStatement } from '@/lib/audit'
+import { worldMismatch } from '@/lib/training'
 
 export async function GET(
   request: Request,
@@ -13,6 +14,8 @@ export async function GET(
   const { id } = await params
   const guard = await requireCapability('po:view')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const po = await queryOne<PurchaseOrder & Record<string, unknown>>(
     `SELECT po.*,
@@ -45,6 +48,8 @@ export async function PUT(
   const body = await request.json()
   const guard = await requireCapability('po:view')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<PurchaseOrder>(
     `SELECT * FROM public.purchase_orders WHERE id = $1 LIMIT 1`,

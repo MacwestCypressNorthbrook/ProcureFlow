@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { queryOne, query } from '@/lib/db'
 import {
   buildWorkflowEmailSubject,
@@ -11,7 +11,7 @@ import {
 import type { Request as DbRequest, PurchaseOrder, Project, RequestItem } from '@/lib/types'
 
 export async function GET(request: NextRequest) {
-  const guard = await requireRole('administrator', 'super_user')
+  const guard = await requireManagementRole('administrator', 'super_user')
   if (guard.error) return guard.error
 
   const searchParams = request.nextUrl.searchParams
@@ -30,10 +30,11 @@ export async function GET(request: NextRequest) {
     req = await queryOne<DbRequest>(
       `SELECT r.* FROM public.requests r
        JOIN public.purchase_orders po ON po.request_id = r.id
+      WHERE NOT r.is_training
        ORDER BY r.created_at DESC LIMIT 1`
     )
     if (!req) {
-      req = await queryOne<DbRequest>(`SELECT * FROM public.requests ORDER BY created_at DESC LIMIT 1`)
+      req = await queryOne<DbRequest>(`SELECT * FROM public.requests WHERE NOT is_training ORDER BY created_at DESC LIMIT 1`)
     }
   }
 

@@ -44,7 +44,7 @@ export async function GET(
   if (guard.error) return guard.error
 
   const row = await findAttachment(id)
-  if (!row?.file_url) {
+  if (!row?.file_url || row.is_training !== guard.user.isTraining) {
     return NextResponse.json({ error: 'Document not found' }, { status: 404 })
   }
 
@@ -123,6 +123,8 @@ interface AttachmentRow {
   request_id: string | null
   /** Who raised that requisition. */
   requester_id: string | null
+  /** The owning requisition's (or PO's) world; a document never crosses it. */
+  is_training: boolean
 }
 
 async function findAttachment(id: string): Promise<AttachmentRow | null> {
@@ -132,7 +134,8 @@ async function findAttachment(id: string): Promise<AttachmentRow | null> {
       `SELECT COALESCE(po.file_name, 'Purchase order') AS file_name,
               po.file_path AS file_url,
               po.request_id,
-              r.created_by AS requester_id
+              r.created_by AS requester_id,
+              po.is_training
          FROM public.purchase_orders po
          LEFT JOIN public.requests r ON r.id = po.request_id
         WHERE po.id = $1 AND po.file_path IS NOT NULL
@@ -143,7 +146,8 @@ async function findAttachment(id: string): Promise<AttachmentRow | null> {
 
   return (
     (await queryOne<AttachmentRow>(
-      `SELECT ra.file_name, ra.file_url, ra.request_id, r.created_by AS requester_id
+      `SELECT ra.file_name, ra.file_url, ra.request_id, r.created_by AS requester_id,
+              COALESCE(r.is_training, false) AS is_training
          FROM public.request_attachments ra
          LEFT JOIN public.requests r ON r.id = ra.request_id
         WHERE ra.id = $1
@@ -151,7 +155,8 @@ async function findAttachment(id: string): Promise<AttachmentRow | null> {
       [id]
     )) ??
     (await queryOne<AttachmentRow>(
-      `SELECT pa.file_name, pa.file_url, po.request_id, r.created_by AS requester_id
+      `SELECT pa.file_name, pa.file_url, po.request_id, r.created_by AS requester_id,
+              po.is_training
          FROM public.po_attachments pa
          JOIN public.purchase_orders po ON po.id = pa.po_id
          LEFT JOIN public.requests r ON r.id = po.request_id

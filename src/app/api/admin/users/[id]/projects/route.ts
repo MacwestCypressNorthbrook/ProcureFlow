@@ -1,12 +1,12 @@
 import { query, queryOne } from '@/lib/db'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { setUserProjects } from '@/lib/projects'
 import { NextResponse } from 'next/server'
 import type { Project } from '@/lib/types'
 
 /** The project sites currently assigned to a user. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const { id } = await params
@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
  * The body carries the complete list, so omitting an id unassigns it.
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const { id } = await params

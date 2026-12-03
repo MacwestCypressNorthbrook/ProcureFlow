@@ -35,9 +35,14 @@ export async function getProjectsForUser(userId: string): Promise<Project[]> {
   )
 }
 
-/** Every active project site, for admins and reviewers who work across all of them. */
-export async function getActiveProjects(): Promise<Project[]> {
+/**
+ * Every active project site, for admins and reviewers who work across all of
+ * them — in the caller's own world: the training site for a trainee, the real
+ * sites for everyone else.
+ */
+export async function getActiveProjects(training: boolean): Promise<Project[]> {
   return await query<Project>(
-    `SELECT * FROM public.projects WHERE status = 'active' ORDER BY name ASC`
+    `SELECT * FROM public.projects WHERE status = 'active' AND is_training = $1 ORDER BY name ASC`,
+    [training]
   )
 }

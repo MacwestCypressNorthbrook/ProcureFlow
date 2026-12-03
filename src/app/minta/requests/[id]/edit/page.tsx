@@ -34,17 +34,18 @@ export default async function EditRequestPage({ params }: { params: Promise<{ id
         `SELECT r.*, pr.name AS project_name
            FROM public.requests r
            LEFT JOIN public.projects pr ON pr.id = r.project_id
-          WHERE r.id = $1
+          WHERE r.id = $1 AND r.is_training = $2
           LIMIT 1`,
-        [id]
+        [id, user.isTraining]
       ),
       getRequestItems(id),
-      isElevated(user.role) ? getActiveProjects() : getProjectsForUser(user.id),
+      isElevated(user.role) ? getActiveProjects(user.isTraining) : getProjectsForUser(user.id),
       query<SupplierOption>(
         `SELECT id, name, category, contact_name, phone
            FROM public.suppliers
-          WHERE is_active
-          ORDER BY name ASC`
+          WHERE is_active AND (NOT is_training OR $1)
+          ORDER BY name ASC`,
+        [user.isTraining]
       ),
       queryOne<{
         comment: string | null

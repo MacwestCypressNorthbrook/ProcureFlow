@@ -8,6 +8,7 @@ import { currentStage } from '@/lib/workflow'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest } from '@/lib/types'
 import { extractRequisition } from '@/lib/requisitions'
+import { worldMismatch } from '@/lib/training'
 
 export async function GET(
   request: Request,
@@ -16,6 +17,8 @@ export async function GET(
   const { id } = await params
   const guard = await requireCapability('po:view')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const data = await queryOne<
     DbRequest & { requestor?: { id: string; name: string; email: string; role: string } }
@@ -71,6 +74,8 @@ export async function PUT(
   const body = await request.json()
   const guard = await requireCapability('request:edit')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<DbRequest>(
     `SELECT * FROM public.requests WHERE id = $1 LIMIT 1`,
@@ -377,6 +382,8 @@ export async function DELETE(
   const { id } = await params
   const guard = await requireCapability('request:edit')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const existing = await queryOne<DbRequest>(
     `SELECT id, created_by, status FROM public.requests WHERE id = $1 LIMIT 1`,

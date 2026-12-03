@@ -5,11 +5,12 @@ import { PageContainer } from '@/components/shared/ui-kit'
 export const dynamic = 'force-dynamic'
 
 export default async function FinanceAllRequestsPage() {
-  await requirePageRole('finance')
+  const user = await requirePageRole('finance')
 
   return (
     <PageContainer className="space-y-6">
       <AllRequisitionsView
+        training={user.isTraining}
         stage="finance"
         queueHref="/finance/queue"
         queueLabel="Awaiting Payment"

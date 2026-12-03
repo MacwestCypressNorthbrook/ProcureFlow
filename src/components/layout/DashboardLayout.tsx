@@ -9,6 +9,7 @@ import MobileTabBar, { type TabBarItem } from '@/components/layout/MobileTabBar'
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/sheet'
 import { normalizeRole, roleLabel, roleDefinition } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { isTrainingEmail, TRAINING_TTL_HOURS } from '@/lib/training-shared'
 import {
   Menu,
   LayoutDashboard,
@@ -380,6 +381,28 @@ function readCollapsed() {
   } catch {
     return false
   }
+}
+
+/**
+ * Shown on every screen of a training account, so nobody mistakes the sandbox
+ * for real work, with the way back to the role picker.
+ */
+function TrainingBanner() {
+  return (
+    <div
+      role="note"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-xs text-amber-900 sm:px-6 dark:text-amber-200"
+    >
+      <span className="font-semibold uppercase tracking-wider">Training mode</span>
+      <span className="text-amber-900/80 dark:text-amber-200/80">
+        Practice data only. Nothing here reaches real requisitions or anyone&apos;s inbox, and it is deleted{' '}
+        {TRAINING_TTL_HOURS} hours after it was created.
+      </span>
+      <Link href="/training" className="ml-auto font-semibold underline-offset-2 hover:underline">
+        Switch role
+      </Link>
+    </div>
+  )
 }
 
 export default function DashboardLayout({
@@ -920,6 +943,7 @@ export default function DashboardLayout({
           tabIndex={-1}
           className="flex-1 overflow-y-auto outline-none pb-[calc(var(--pf-tabbar-h)+env(safe-area-inset-bottom,0px))] pointer-fine:md:pb-0"
         >
+          {isTrainingEmail(user?.email) && <TrainingBanner />}
           {children}
         </main>
 

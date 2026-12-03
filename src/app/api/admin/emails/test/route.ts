@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { sendEmail } from '@/lib/email/client'
 import {
   buildWorkflowEmailSubject,
@@ -10,7 +10,7 @@ import {
 } from '@/lib/email/templates/workflow-email'
 
 export async function POST(request: NextRequest) {
-  const guard = await requireRole('administrator', 'super_user')
+  const guard = await requireManagementRole('administrator', 'super_user')
   if (guard.error) return guard.error
 
   if (!guard.user.email) {

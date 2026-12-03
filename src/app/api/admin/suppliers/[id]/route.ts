@@ -1,5 +1,5 @@
 import { execute, queryOne } from '@/lib/db'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { NextResponse } from 'next/server'
 import type { Supplier } from '@/lib/types'
 
@@ -7,7 +7,7 @@ const TEXT_FIELDS = ['name', 'category', 'contact_name', 'phone', 'email', 'addr
 
 /** Update a supplier, including activating or deactivating it. */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const { id } = await params
@@ -66,7 +66,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
  * showing who the material was sourced from. Deactivate instead.
  */
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const { id } = await params

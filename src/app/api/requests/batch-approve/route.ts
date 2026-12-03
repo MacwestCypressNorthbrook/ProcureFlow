@@ -76,6 +76,8 @@ export async function POST(request: Request) {
              UPDATE public.requests
                 SET status = $2, sent_back_to = NULL, return_to_stage = NULL, updated_at = now()
               WHERE id = $1 AND status = $3 AND COALESCE(is_urgent, false) = false
+                -- Only the approver's own world: training or real, never across.
+                AND is_training = $7
               RETURNING id, purpose, created_by
            ), recorded AS (
              INSERT INTO public.request_approvals (request_id, po_id, stage, action, performed_by, comment)
@@ -85,7 +87,7 @@ export async function POST(request: Request) {
                FROM moved m
            )
            SELECT id, purpose, created_by FROM moved`,
-          [id, toStatus, fromStatus, stage, user.id, comment],
+          [id, toStatus, fromStatus, stage, user.id, comment, user.isTraining],
         ] as [string, unknown[]]
     )
   )

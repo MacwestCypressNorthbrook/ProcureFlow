@@ -1,4 +1,4 @@
-import { auth } from '@/lib/auth/server'
+import { auth, getUserFromSession } from '@/lib/auth/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/rate-limit'
 
 /**
@@ -38,6 +38,21 @@ export async function POST(request: Request, context: { params: Promise<{ path: 
     )
   }
 
+  // Training accounts are shared by a whole class and signed into by
+  // /training with a server-derived password; one trainee changing the
+  // password, email or name would lock everyone else out of that role.
+  if (ACCOUNT_CHANGES.test(action)) {
+    const user = await getUserFromSession().catch(() => null)
+    if (user?.isTraining) {
+      return Response.json(
+        { error: 'Training accounts are shared and cannot be changed.' },
+        { status: 403 }
+      )
+    }
+  }
+
   const { POST: handler } = auth.handler()
   return handler(request, context)
 }
+
+const ACCOUNT_CHANGES = /^(change-password|change-email|update-user|delete-user|set-password)$/

@@ -31,12 +31,34 @@ export async function requirePageCapability(capability: Capability): Promise<Res
   const user = await getUserFromSession()
   if (!user) redirect('/auth/login')
   if (!can(user.role, capability)) redirect(dashboardPathForRole(user.role))
+  if (user.isTraining && isManagementCapability(capability)) redirect(dashboardPathForRole(user.role))
   return user
 }
 
 type GuardResult =
   | { user: ResolvedUser; error?: never }
   | { user?: never; error: NextResponse }
+
+/**
+ * Training accounts run the procurement workflow, never the system.
+ *
+ * A training Super User or Administrator can practise approving and raising
+ * purchase orders, but people, roles, settings, email, project sites and the
+ * supplier directory are real shared data: changing them from the sandbox
+ * would change them for everyone.
+ */
+function isManagementCapability(capability: Capability): boolean {
+  return capability.startsWith('admin:') && capability !== 'admin:manage'
+}
+
+function forbidTraining(): GuardResult {
+  return {
+    error: NextResponse.json(
+      { error: 'Not available in training mode. System settings, people and reference data are read-only for training accounts.' },
+      { status: 403 }
+    ),
+  }
+}
 
 function forbid(role: string): GuardResult {
   return {
@@ -70,5 +92,17 @@ export async function requireCapability(capability: Capability): Promise<GuardRe
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
   if (!can(user.role, capability)) return forbid(user.role)
+  if (user.isTraining && isManagementCapability(capability)) return forbidTraining()
   return { user }
+}
+
+/**
+ * API guard for system management (`/api/admin/**`): a role check that also
+ * refuses training accounts, whatever their role.
+ */
+export async function requireManagementRole(...allowedRoles: string[]): Promise<GuardResult> {
+  const guard = await requireRole(...allowedRoles)
+  if (guard.error) return guard
+  if (guard.user.isTraining) return forbidTraining()
+  return guard
 }

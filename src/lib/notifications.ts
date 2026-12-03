@@ -35,6 +35,13 @@ interface CreateNotificationParams {
   sendEmailAlert?: boolean
 }
 
+const UUID_IN_REQUEST_LINK = /\/requests\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+
+function requestTargetFromLink(link: string): LinkTarget | null {
+  const match = UUID_IN_REQUEST_LINK.exec(link)
+  return match ? { type: 'request', id: match[1] } : null
+}
+
 /**
  * Create an in-app notification and optionally dispatch an email.
  */
@@ -50,13 +57,38 @@ export async function createNotification({
   try {
     let resolvedLink = link ?? null
 
-    const recipient =
-      target || sendEmailAlert
-        ? await queryOne<{ role: string | null; email: string | null }>(
-            `SELECT role, email FROM public.users WHERE id = $1 LIMIT 1`,
-            [userId]
-          )
-        : null
+    // What the notice is about. A caller that passed only a link still names
+    // the requisition in it, so read it from there.
+    const about: LinkTarget | null =
+      target ?? (link ? requestTargetFromLink(link) : null)
+
+    const recipient = await queryOne<{
+      role: string | null
+      email: string | null
+      is_training: boolean
+      about_training: boolean | null
+    }>(
+      `SELECT u.role, u.email, COALESCE(u.is_training, false) AS is_training,
+              CASE $2::text
+                WHEN 'request' THEN (SELECT r.is_training FROM public.requests r WHERE r.id = $3::uuid)
+                WHEN 'po' THEN (SELECT po.is_training FROM public.purchase_orders po WHERE po.id = $3::uuid)
+              END AS about_training
+         FROM public.users u
+        WHERE u.id = $1
+        LIMIT 1`,
+      [userId, about?.type ?? null, about?.id ?? null]
+    )
+
+    // The training sandbox and real work never hear about each other: a
+    // training requisition does not notify a real person, nor a real one a
+    // trainee. Every broadcast ("all Supply Chain") funnels through here.
+    if (
+      recipient &&
+      recipient.about_training !== null &&
+      recipient.about_training !== recipient.is_training
+    ) {
+      return null
+    }
 
     if (target) {
       resolvedLink = linkForRole(recipient?.role, target)
@@ -281,7 +313,8 @@ export async function dispatchEmailDigests(): Promise<{ sent: Partial<Record<Rol
     people = (
       await query<{ id: string; email: string | null; name: string | null; role: string | null }>(
         `SELECT id, email, name, role FROM public.users
-          WHERE COALESCE(is_active, true) AND auth_id NOT LIKE 'pending:%'`
+          WHERE COALESCE(is_active, true) AND auth_id NOT LIKE 'pending:%'
+            AND NOT COALESCE(is_training, false)`
       )
     ).filter((p) => p.email)
   } catch (err) {
@@ -310,7 +343,7 @@ export async function dispatchEmailDigests(): Promise<{ sent: Partial<Record<Rol
       // The stages this role holds — exactly, not every stage an elevated role
       // could oversee, or an Administrator's digest would list the whole chain.
       const stages = STAGE_ORDER.filter((s) => STAGES[s].roles.includes(role))
-      const waiting = scheduled ? (await Promise.all(stages.map((s) => getStageInbox(s)))).flat() : []
+      const waiting = scheduled ? (await Promise.all(stages.map((s) => getStageInbox(s, false)))).flat() : []
       const queueUrl = stages.length > 0 ? `${baseUrl}${STAGE_QUEUE_PATH[stages[0]] ?? '/'}` : baseUrl || null
 
       let count = 0
@@ -417,8 +450,11 @@ export async function enqueueStageDigest(
 ): Promise<void> {
   try {
     await execute(
+      // Training requisitions never join a batch: the digest goes to real
+      // stage holders, and a trainee's mail is undeliverable anyway.
       `INSERT INTO public.stage_digest_queue (stage, request_id, approved_by)
-       VALUES ($1, $2, $3)
+       SELECT $1, r.id, $3 FROM public.requests r
+        WHERE r.id = $2 AND NOT r.is_training
        ON CONFLICT (stage, request_id)
          DO UPDATE SET queued_at = now(), approved_by = EXCLUDED.approved_by`,
       [stage, requestId, approvedBy]
@@ -497,7 +533,8 @@ export async function dispatchStageDigests(): Promise<{ sent: Record<string, num
         `SELECT id, email, name, role FROM public.users
           WHERE role = ANY($1::text[])
             AND COALESCE(is_active, true)
-            AND auth_id NOT LIKE 'pending:%'`,
+            AND auth_id NOT LIKE 'pending:%'
+            AND NOT COALESCE(is_training, false)`,
         [STAGES[stage].roles]
       )
       // A holder whose role is on a daily or weekly digest (or has email off)

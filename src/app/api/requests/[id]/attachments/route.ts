@@ -9,6 +9,7 @@ import { dispatchWorkflowEmail } from '@/lib/email/workflow-dispatcher'
 import { createNotification, notifyStage } from '@/lib/notifications'
 import { STAGES, currentStage } from '@/lib/workflow'
 import type { RequestAttachment } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 export async function GET(
   request: Request,
@@ -25,6 +26,8 @@ export async function GET(
     'administrator'
   )
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const limit = await rateLimit(`upload:${guard.user.id}`, { max: 20, windowSeconds: 300 })
   if (!limit.ok) return tooManyRequests('Too many uploads. Wait a few minutes and try again.', limit.retryAfter)
@@ -63,6 +66,8 @@ export async function POST(
     'administrator'
   )
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const contentType = request.headers.get('content-type') || ''
 
@@ -223,6 +228,8 @@ export async function PATCH(
     'administrator'
   )
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const reqRow = await queryOne<{ id: string; purpose: string }>(
     `SELECT id, purpose FROM public.requests WHERE id = $1 LIMIT 1`,
@@ -376,6 +383,8 @@ export async function DELETE(
     'administrator'
   )
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   const { searchParams } = new URL(request.url)
   let attachmentId = searchParams.get('attachmentId')

@@ -45,12 +45,13 @@ export default async function NewRequestPage() {
   // Fetched on the server so the form is usable on first paint — a site
   // engineer on mobile data should not wait on a picker to populate.
   const [projects, suppliers] = await Promise.all([
-    isElevated(user.role) ? getActiveProjects() : getProjectsForUser(user.id),
+    isElevated(user.role) ? getActiveProjects(user.isTraining) : getProjectsForUser(user.id),
     query<SupplierOption>(
       `SELECT id, name, category, contact_name, phone
          FROM public.suppliers
-        WHERE is_active
-        ORDER BY name ASC`
+        WHERE is_active AND (NOT is_training OR $1)
+        ORDER BY name ASC`,
+      [user.isTraining]
     ),
   ])
 

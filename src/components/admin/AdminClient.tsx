@@ -169,6 +169,14 @@ const SECTIONS: Section[] = ['overview', 'users', 'projects', 'suppliers', 'requ
  * Each tab declares the capability it needs, so a section the viewer cannot
  * hold is neither listed nor reachable by typing `?tab=` into the address bar.
  */
+/** System management that a training account never sees: it is real, shared data. */
+const TRAINING_HIDDEN: ReadonlySet<Capability> = new Set<Capability>([
+  'admin:users',
+  'admin:audit',
+  'admin:email',
+  'admin:preferences',
+])
+
 const nav: { id: Section; label: string; icon: React.ReactNode; capability?: Capability }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutGrid size={18} /> },
   { id: 'users', label: 'Users', icon: <PeopleIcon size={18} />, capability: 'admin:users' },
@@ -279,6 +287,7 @@ function DataTable({ cols, rows, empty }: { cols: Col[]; rows: React.ReactNode[]
 export default function AdminClient({
   user,
   role,
+  training = false,
   users,
   projects,
   suppliers,
@@ -291,6 +300,8 @@ export default function AdminClient({
 }: {
   user: { name?: string; email: string } | null
   role: string | null
+  /** A training account: the system-management tabs are hidden. */
+  training?: boolean
   users: UserWithProjects[]
   projects: ProjectWithMemberCount[]
   suppliers: SupplierRow[]
@@ -307,8 +318,13 @@ export default function AdminClient({
   // The tab lives in the URL so /admin?tab=users is linkable and survives a
   // refresh — the sidebar's deep links depend on it.
   const visibleNav = useMemo(
-    () => nav.filter((n) => !n.capability || can(role, n.capability)),
-    [role],
+    () =>
+      nav.filter(
+        (n) =>
+          (!n.capability || can(role, n.capability)) &&
+          !(training && n.capability && TRAINING_HIDDEN.has(n.capability)),
+      ),
+    [role, training],
   )
   const allowedSections = useMemo(
     () => new Set(visibleNav.map((n) => n.id)),

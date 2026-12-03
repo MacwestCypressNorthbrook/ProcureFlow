@@ -7,7 +7,7 @@ import { Info } from 'lucide-react'
 export const dynamic = 'force-dynamic'
 
 export default async function SupplyChainSuppliersPage() {
-  await requirePageRole('supply_chain')
+  const user = await requirePageRole('supply_chain')
 
   let suppliers: SupplierRow[] = []
 
@@ -17,14 +17,21 @@ export default async function SupplyChainSuppliersPage() {
     suppliers = await query<SupplierRow>(
       `SELECT s.id, s.name, s.category, s.contact_name, s.phone, s.email, s.address,
               s.is_active, s.created_at,
-              (SELECT COUNT(*)::int FROM public.request_items ri WHERE ri.supplier_id = s.id) AS usage_count,
+              -- Usage counts only the viewer's own world, so sandbox
+              -- requisitions never inflate a real supplier's figures.
+              (SELECT COUNT(*)::int FROM public.request_items ri
+                 JOIN public.requests r ON r.id = ri.request_id
+                WHERE ri.supplier_id = s.id AND r.is_training = $1) AS usage_count,
               COALESCE((SELECT SUM(ri.line_total)
                           FROM public.request_items ri
                           JOIN public.requests r ON r.id = ri.request_id
                          WHERE ri.supplier_id = s.id
+                           AND r.is_training = $1
                            AND r.status NOT IN ('draft', 'rejected', 'cancelled')), 0)::float8 AS requisitioned
          FROM public.suppliers s
-        ORDER BY s.created_at DESC`
+        WHERE NOT s.is_training OR $1
+        ORDER BY s.created_at DESC`,
+      [user.isTraining]
     )
   } catch (err) {
     console.error('Failed to load suppliers from Neon:', err)

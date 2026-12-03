@@ -9,7 +9,7 @@ import type { PurchaseOrder } from '@/lib/types'
 export const dynamic = 'force-dynamic'
 
 export default async function FinanceCompletedPage() {
-  await requirePageRole('finance')
+  const user = await requirePageRole('finance')
   let pos: PurchaseOrder[] = []
 
   try {
@@ -17,8 +17,9 @@ export default async function FinanceCompletedPage() {
       `SELECT po.*, r.description AS request_description
          FROM public.purchase_orders po
          LEFT JOIN public.requests r ON r.id = po.request_id
-        WHERE po.status IN ('paid')
-        ORDER BY po.paid_at DESC, po.created_at DESC`
+        WHERE po.status IN ('paid') AND po.is_training = $1
+        ORDER BY po.paid_at DESC, po.created_at DESC`,
+      [user.isTraining]
     )
   } catch (err) {
     console.error('Failed to query completed POs from Neon:', err)

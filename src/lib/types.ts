@@ -15,6 +15,8 @@ export type UserRole =
 
 export interface User {
   id: string
+  /** Training-sandbox record (migration 024); deleted 5 hours after creation. */
+  is_training?: boolean
   auth_id: string
   email: string
   name: string | null
@@ -43,6 +45,8 @@ export type RequestStatus =
 
 export interface Request {
   id: string
+  /** Training-sandbox record (migration 024); deleted 5 hours after creation. */
+  is_training?: boolean
   purpose: string
   description: string | null
   department?: string | null
@@ -85,6 +89,8 @@ export type POStatus =
 
 export interface PurchaseOrder {
   id: string
+  /** Training-sandbox record (migration 024); deleted 5 hours after creation. */
+  is_training?: boolean
   po_number?: string | null
   request_id: string | null
   purpose: string
@@ -193,6 +199,8 @@ export type ProjectStatus = 'active' | 'on_hold' | 'archived'
 /** A project site. Requisitions are raised against one of these. */
 export interface Project {
   id: string
+  /** Training-sandbox record (migration 024); deleted 5 hours after creation. */
+  is_training?: boolean
   name: string
   code: string | null
   site_location: string | null
@@ -212,6 +220,8 @@ export interface ProjectWithMemberCount extends Project {
 /** A vendor that materials can be sourced from. */
 export interface Supplier {
   id: string
+  /** Training-sandbox record (migration 024); deleted 5 hours after creation. */
+  is_training?: boolean
   name: string
   category: string | null
   contact_name: string | null

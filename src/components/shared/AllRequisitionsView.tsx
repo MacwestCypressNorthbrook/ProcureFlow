@@ -23,7 +23,10 @@ export default async function AllRequisitionsView({
   queueLabel,
   storageKey,
   hrefBase,
+  training,
 }: {
+  /** The viewer's world: training records for a trainee, real ones for everyone else. */
+  training: boolean
   /** Whose page this is; decides which rows count as "awaiting you". */
   stage: Stage
   /** Where this stage actually works its queue. */
@@ -51,8 +54,10 @@ export default async function AllRequisitionsView({
                ORDER BY created_at DESC
                LIMIT 1
          ) po ON true
+        WHERE r.is_training = $1
         ORDER BY r.created_at DESC
-        LIMIT 500`
+        LIMIT 500`,
+      [training]
     )
   } catch (err) {
     console.error('Failed to load the requisition pipeline from Neon:', err)

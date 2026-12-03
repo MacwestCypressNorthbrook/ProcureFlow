@@ -4,6 +4,7 @@ import { createNotification } from '@/lib/notifications'
 import { dispatchWorkflowEmail } from '@/lib/email/workflow-dispatcher'
 import { NextResponse } from 'next/server'
 import type { PurchaseOrder, User } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 /** Statuses past Cost Control's approval — approving again would rewind them. */
 const ALREADY_DECIDED = ['pending_finance', 'partially_paid', 'paid', 'approved', 'rejected', 'cancelled']
@@ -15,6 +16,8 @@ export async function POST(
   const { id } = await params
   const guard = await requireCapability('po:approve')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('po', id, guard.user)
+  if (offWorld) return offWorld
 
   const po = await queryOne<PurchaseOrder>(
     `SELECT * FROM public.purchase_orders WHERE id = $1 LIMIT 1`,

@@ -1,11 +1,12 @@
 import { query, queryOne } from '@/lib/db'
-import { requireRole } from '@/lib/auth-guard'
+import { requireManagementRole } from '@/lib/auth-guard'
 import { NextResponse } from 'next/server'
 import type { Supplier } from '@/lib/types'
+import { releaseSupplierNameFromTraining } from '@/lib/training'
 
 /** List every supplier, including deactivated ones, with usage counts. */
 export async function GET() {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   const suppliers = await query<Supplier & { usage_count: number }>(
@@ -21,7 +22,7 @@ export async function GET() {
 
 /** Create a supplier from the admin directory. */
 export async function POST(request: Request) {
-  const guard = await requireRole('administrator')
+  const guard = await requireManagementRole('administrator')
   if (guard.error) return guard.error
 
   let body: Record<string, string | undefined>
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
   if (!name) {
     return NextResponse.json({ error: 'A supplier name is required' }, { status: 400 })
   }
+
+  // A training supplier of the same name must not block the real one.
+  await releaseSupplierNameFromTraining(name)
 
   try {
     const supplier = await queryOne<Supplier>(

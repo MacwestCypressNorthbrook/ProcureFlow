@@ -104,8 +104,8 @@ export async function POST(request: Request) {
   if (projectId) {
     const allowed = isElevated(guard.user.role)
       ? await queryOne<{ id: string }>(
-          `SELECT id FROM public.projects WHERE id = $1 AND status = 'active'`,
-          [projectId]
+          `SELECT id FROM public.projects WHERE id = $1 AND status = 'active' AND is_training = $2`,
+          [projectId, guard.user.isTraining]
         )
       : await queryOne<{ id: string }>(
           `SELECT p.id FROM public.projects p
@@ -125,8 +125,10 @@ export async function POST(request: Request) {
   const supplierIds = [...new Set(items.map((i) => i.supplierId).filter(Boolean))] as string[]
   if (supplierIds.length > 0) {
     const found = await queryOne<{ count: number }>(
-      `SELECT COUNT(*)::int AS count FROM public.suppliers WHERE id = ANY($1::uuid[]) AND is_active`,
-      [supplierIds]
+      // Real work may not reference a supplier a trainee invented.
+      `SELECT COUNT(*)::int AS count FROM public.suppliers
+        WHERE id = ANY($1::uuid[]) AND is_active AND (NOT is_training OR $2)`,
+      [supplierIds, guard.user.isTraining]
     )
     if ((found?.count ?? 0) !== supplierIds.length) {
       return NextResponse.json({ error: 'One or more suppliers are no longer available' }, { status: 400 })
@@ -220,8 +222,9 @@ export async function POST(request: Request) {
       `SELECT id, email, name, role FROM public.users
         WHERE role = ANY($1::text[])
           AND COALESCE(is_active, true)
-          AND auth_id NOT LIKE 'pending:%'`,
-      [holderRoles]
+          AND auth_id NOT LIKE 'pending:%'
+          AND COALESCE(is_training, false) = $2`,
+      [holderRoles, guard.user.isTraining]
     )
 
     for (const holder of holders) {
@@ -241,7 +244,9 @@ export async function POST(request: Request) {
       `SELECT id, email, name, role FROM public.users
         WHERE role IN ('super_user', 'superuser')
           AND COALESCE(is_active, true)
-          AND auth_id NOT LIKE 'pending:%'`
+          AND auth_id NOT LIKE 'pending:%'
+          AND COALESCE(is_training, false) = $1`,
+      [guard.user.isTraining]
     )
     for (const overseer of overseers) {
       if (holders.some((h) => h.id === overseer.id)) continue

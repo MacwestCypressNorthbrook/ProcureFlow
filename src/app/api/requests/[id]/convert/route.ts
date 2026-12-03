@@ -3,6 +3,7 @@ import { requireCapability } from '@/lib/auth-guard'
 import { createNotification } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import type { Request as DbRequest, PurchaseOrder } from '@/lib/types'
+import { worldMismatch } from '@/lib/training'
 
 export async function POST(
   request: Request,
@@ -11,6 +12,8 @@ export async function POST(
   const { id } = await params
   const guard = await requireCapability('request:convert')
   if (guard.error) return guard.error
+  const offWorld = await worldMismatch('request', id, guard.user)
+  if (offWorld) return offWorld
 
   let body: Record<string, unknown> = {}
   try {

@@ -22,8 +22,8 @@ export default async function MintahPODetailPage({ params }: { params: Promise<{
   const user = await requirePageRole('supply_chain')
 
   const po = await queryOne<PurchaseOrder>(
-    `SELECT * FROM public.purchase_orders WHERE id = $1 LIMIT 1`,
-    [id]
+    `SELECT * FROM public.purchase_orders WHERE id = $1 AND is_training = $2 LIMIT 1`,
+    [id, user.isTraining]
   )
 
   if (!po) {

@@ -15,9 +15,9 @@ const monthLabel = (key: string) =>
 
 export default async function SupplierInsightsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  await requirePageRole('supply_chain', 'cost_control', 'finance')
+  const user = await requirePageRole('supply_chain', 'cost_control', 'finance')
 
-  const data = await getSupplierInsights(id)
+  const data = await getSupplierInsights(id, user.isTraining)
   if (!data) notFound()
 
   const { profile, totals, months, items, recent, invoices } = data
