@@ -172,7 +172,12 @@ function LoginForm() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">Password</Label>
-                <Link href="#" className="text-xs font-medium text-primary hover:underline">Forgot?</Link>
+                <Link
+                  href={email ? `/auth/forgot-password?email=${encodeURIComponent(email)}` : '/auth/forgot-password'}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Forgot?
+                </Link>
               </div>
               <div className="relative">
                 <Input
