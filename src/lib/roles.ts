@@ -176,7 +176,8 @@ export type Capability =
   | 'admin:audit'
   | 'admin:email'
   | 'admin:preferences'
-  // Operational reference data the Administrator does own.
+  // Operational reference data — owned by the Administrator, and by Supply
+  // Chain for the supplier directory they actually buy from.
   | 'admin:projects'
   | 'admin:suppliers'
 
@@ -234,9 +235,11 @@ export const CAPABILITIES: Record<Capability, RoleId[]> = {
   'admin:preferences': ['super_user'],
 
   // Project sites and suppliers are procurement reference data, so the
-  // Administrator maintains them.
+  // Administrator maintains them. Supply Chain also maintains vendors: they
+  // source the materials, so they are the people who know a supplier's real
+  // contact details, category and status.
   'admin:projects': ['super_user', 'administrator'],
-  'admin:suppliers': ['super_user', 'administrator'],
+  'admin:suppliers': ['super_user', 'administrator', 'supply_chain'],
 }
 
 /** Does this role satisfy one of the listed roles? Elevated roles always do. */
