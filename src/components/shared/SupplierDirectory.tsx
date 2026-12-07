@@ -4,6 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import DataView, { type DataColumn, type DataFacet } from '@/components/shared/DataView'
+import { TableTray } from '@/components/shared/dashboard/kit'
+import SupplierDirectoryDashboard from './SupplierDirectoryDashboard'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -110,6 +112,9 @@ export default function SupplierDirectory({
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [announcement, setAnnouncement] = useState('')
+  // The rows the table is actually showing, so the summary cards and charts
+  // answer the question the user just asked with search and filters.
+  const [visible, setVisible] = useState<SupplierRow[]>(suppliers)
 
   const open = creating || editing !== null
 
@@ -341,38 +346,118 @@ export default function SupplierDirectory({
       : []),
   ]
 
+  const statusPill = (s: SupplierRow) =>
+    s.is_active ? (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        Active
+      </span>
+    ) : (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        Inactive
+      </span>
+    )
+
+  const editButton = (s: SupplierRow, className = '') => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        openEdit(s)
+      }}
+      aria-label={`Edit ${s.name}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${className}`}
+    >
+      <Pencil size={14} />
+    </button>
+  )
+
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
 
-      <DataView
-        rows={suppliers}
-        getRowId={(s) => s.id}
-        columns={columns}
-        facets={facets}
-        searchPlaceholder="Search suppliers…"
-        searchText={(s) => [s.name, s.category, s.contact_name, s.phone, s.email, s.address, s.notes]}
-        // A directory is looked up by name, not scanned by date — so this one
-        // list stays alphabetical while the chronological tables lead with newest.
-        defaultSort={{ id: 'name', dir: 'asc' }}
-        storageKey="supply-chain-suppliers"
-        onRowClick={canManage ? openEdit : undefined}
-        emptyTitle="No suppliers yet"
-        emptyMessage={
-          canManage
-            ? 'Add the first vendor so it can be picked on a requisition.'
-            : 'Suppliers appear here once Supply Chain or an Administrator adds one, or once one is created from a requisition.'
-        }
-        toolbarExtra={
-          canManage ? (
-            <Button type="button" size="sm" onClick={openCreate} className="shrink-0">
-              <Plus /> New supplier
-            </Button>
-          ) : undefined
-        }
-      />
+      <div className="space-y-4 sm:space-y-5">
+        {/* With an empty directory the table's empty state says everything;
+            four zeroed cards and two blank charts would only add noise. */}
+        {suppliers.length > 0 && <SupplierDirectoryDashboard all={suppliers} visible={visible} />}
+
+        <TableTray
+          label="Supplier directory"
+          info="Every card and chart above reflects what this list's search and filters leave. Open a supplier for its price history and invoices."
+        >
+          <DataView
+            rows={suppliers}
+            onVisibleRows={setVisible}
+            getRowId={(s) => s.id}
+            columns={columns}
+            facets={facets}
+            searchPlaceholder="Search suppliers…"
+            searchText={(s) => [s.name, s.category, s.contact_name, s.phone, s.email, s.address, s.notes]}
+            // A directory is looked up by name, not scanned by date — so this one
+            // list stays alphabetical while the chronological tables lead with newest.
+            defaultSort={{ id: 'name', dir: 'asc' }}
+            defaultView="table"
+            storageKey="supply-chain-suppliers"
+            onRowClick={canManage ? openEdit : undefined}
+            emptyTitle="No suppliers yet"
+            emptyMessage={
+              canManage
+                ? 'Add the first vendor so it can be picked on a requisition.'
+                : 'Suppliers appear here once Supply Chain or an Administrator adds one, or once one is created from a requisition.'
+            }
+            toolbarExtra={
+              canManage ? (
+                <Button type="button" size="sm" onClick={openCreate} className="shrink-0">
+                  <Plus /> New supplier
+                </Button>
+              ) : undefined
+            }
+            renderCard={(s) => (
+              <article className="surface flex h-full flex-col rounded-xl p-4 transition-colors hover:border-ring">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link
+                      href={`/mintah/suppliers/${s.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="block truncate text-sm font-semibold text-foreground outline-none hover:underline focus-visible:underline"
+                    >
+                      {s.name}
+                    </Link>
+                    {s.category && <p className="mt-0.5 truncate text-xs text-muted-foreground">{s.category}</p>}
+                  </div>
+                  {statusPill(s)}
+                </div>
+
+                <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
+                  {s.contact_name && <p className="truncate">{s.contact_name}</p>}
+                  {s.phone && (
+                    <p className="flex items-center gap-1.5">
+                      <Phone size={13} className="shrink-0" />
+                      <span className="truncate">{s.phone}</span>
+                    </p>
+                  )}
+                  {s.email && (
+                    <p className="flex items-center gap-1.5">
+                      <Mail size={13} className="shrink-0" />
+                      <span className="truncate">{s.email}</span>
+                    </p>
+                  )}
+                  {!s.contact_name && !s.phone && !s.email && <p className="italic">No contact details yet</p>}
+                </div>
+
+                <div className="mt-auto flex items-end justify-between gap-3 pt-3">
+                  <p className="text-[11px] tabular-nums text-muted-foreground">
+                    {s.usage_count} line{s.usage_count === 1 ? '' : 's'}
+                    {s.requisitioned ? ` · ${statMoney(s.requisitioned)}` : ''}
+                  </p>
+                  {canManage && editButton(s)}
+                </div>
+              </article>
+            )}
+          />
+        </TableTray>
+      </div>
 
       <Dialog open={open} onOpenChange={(next) => !next && close()}>
         <DialogContent className="sm:max-w-lg" showCloseButton={!saving}>
